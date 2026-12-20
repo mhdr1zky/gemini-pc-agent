@@ -37,5 +37,5 @@ Perbaiki repository `gemini-pc-agent` secara menyeluruh berdasarkan kendala nyat
 - Sertakan unit/integration test (khususnya untuk validasi `redirect_uri` Gemini Web, atomic write store di Windows/tempdir, dan evaluasi `default_policy` + `access_scope`).
 - Jangan melemahkan keamanan secara global (tetap pertahankan PKCE S256, `path_denylist`, `command_denylist_regex`, dan sanitasi output).
 
-with auto
-fix.py
+### with auto
+fix-win11-run.py
