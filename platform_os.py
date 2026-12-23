@@ -139,6 +139,22 @@ def venv_python(base_dir: Path, *, windowed: bool = False) -> Path:
     return Path(sys.executable)
 
 
+def decode_process_bytes(raw: bytes | str | None) -> str:
+    """Decode subprocess output across UTF-8 and Windows OEM/ANSI codepages without crashing."""
+    if raw is None:
+        return ""
+    if isinstance(raw, str):
+        return raw
+    if not raw:
+        return ""
+    for enc in ("utf-8-sig", "oem", "mbcs", "gbk", "cp936"):
+        try:
+            return raw.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
 def subprocess_popen_kwargs(*, detached: bool = False, no_window: bool = True) -> dict[str, Any]:
     """Return safe subprocess.Popen kwargs for the current platform."""
     if IS_WINDOWS:
@@ -537,7 +553,6 @@ def restrict_file_permissions(path: Path) -> bool:
         proc = subprocess.run(
             ["icacls", str(target), "/inheritance:r", "/grant:r", f"{user}:(F)"],
             capture_output=True,
-            text=True,
             timeout=10,
             creationflags=CREATE_NO_WINDOW,
         )
@@ -751,11 +766,12 @@ def terminate_pid(pid: int, *, force: bool = False) -> tuple[bool, str]:
         proc = subprocess.run(
             cmd,
             capture_output=True,
-            text=True,
             timeout=10,
             creationflags=CREATE_NO_WINDOW,
         )
-        msg = (proc.stdout or proc.stderr or "").strip()
+        out_txt = decode_process_bytes(proc.stdout).strip()
+        err_txt = decode_process_bytes(proc.stderr).strip()
+        msg = out_txt or err_txt
         return proc.returncode == 0, msg or f"exit={proc.returncode}"
 
     sig = signal.SIGKILL if force else signal.SIGTERM
@@ -1283,9 +1299,15 @@ def _linux_xdg_autostart_path() -> Path:
     return Path.home() / ".config" / "autostart" / "gemini-pc-agent.desktop"
 
 
+def _systemd_path(value: str | Path) -> str:
+    """Format an unquoted filesystem path for systemd path directives (e.g. WorkingDirectory=)."""
+    raw = str(value).replace("\r", "").replace("\n", "")
+    return raw.replace("%", "%%")
+
+
 def _systemd_quote(value: str | Path) -> str:
-    """Quote a filesystem path for systemd ExecStart / WorkingDirectory directives."""
-    raw = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    """Quote a command argument for systemd ExecStart / ExecStartPre directives."""
+    raw = str(value).replace("\r", "").replace("\n", "").replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
     return f'"{raw}"'
 
 
@@ -1305,7 +1327,7 @@ def _atomic_write_utf8(path: Path, text: str) -> None:
 
 
 def build_linux_systemd_unit(base_dir: Path, python_exe: Path | None = None) -> str:
-    """Build user-systemd unit content with quoted paths and pre-start runtime.json sync."""
+    """Build user-systemd unit content with unquoted WorkingDirectory=, quoted ExecStart* args, and pre-start runtime.json sync."""
     base = Path(base_dir).resolve()
     py = Path(python_exe) if python_exe is not None else venv_python(base, windowed=False)
     wd_script = base / "watchdog.py"
@@ -1316,7 +1338,7 @@ def build_linux_systemd_unit(base_dir: Path, python_exe: Path | None = None) -> 
         "Wants=network-online.target\n\n"
         "[Service]\n"
         "Type=simple\n"
-        f"WorkingDirectory={_systemd_quote(base)}\n"
+        f"WorkingDirectory={_systemd_path(base)}\n"
         f"ExecStartPre={_systemd_quote(py)} {_systemd_quote(wd_script)} --sync-runtime\n"
         f"ExecStart={_systemd_quote(py)} {_systemd_quote(wd_script)}\n"
         "Restart=on-failure\n"
@@ -1411,13 +1433,14 @@ def set_autostart(base_dir: Path, enabled: bool) -> dict[str, Any]:
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, flag],
             cwd=str(base),
             capture_output=True,
-            text=True,
             timeout=20,
             creationflags=CREATE_NO_WINDOW,
         )
         st = autostart_status(base)
         ok = proc.returncode == 0 and st["enabled"] == enabled
-        err = "" if ok else (proc.stderr or proc.stdout or "Failed to update Windows autostart").strip()
+        err_txt = decode_process_bytes(proc.stderr).strip()
+        out_txt = decode_process_bytes(proc.stdout).strip()
+        err = "" if ok else (err_txt or out_txt or "Failed to update Windows autostart")
         return {"ok": ok, "error": err, **st}
 
     if _linux_has_systemd_user():
