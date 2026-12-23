@@ -70,6 +70,7 @@ def main() -> int:
         ok_perm = pos.restrict_file_permissions(tmp_path)
         if pos.IS_WINDOWS:
             check("restrict_file_permissions Windows", ok_perm, str(tmp_path))
+            check("Windows owner can reopen restricted file", tmp_path.read_text() == "secret-test", str(tmp_path))
         else:
             mode = stat.S_IMODE(tmp_path.stat().st_mode)
             check("restrict_file_permissions POSIX 0600", ok_perm and mode == 0o600, oct(mode))

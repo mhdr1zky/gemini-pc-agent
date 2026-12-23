@@ -2,8 +2,8 @@
 REM ============================================================
 REM  Gemini PC Agent - Start / Restart
 REM  Double-click this file to start the MCP server + tunnel.
-REM  Default mode: Tailscale Funnel (PERMANENT URL).
-REM  The public MCP URL is copied to the clipboard.
+REM  Default mode: Tailscale Serve (tailnet only).
+REM  The MCP URL is copied to the clipboard.
 REM ============================================================
 setlocal
 cd /d "%~dp0"
@@ -16,6 +16,7 @@ echo  ==============================================
 echo.
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start.ps1" -Mode tailscale
+if errorlevel 1 goto :failed
 
 echo.
 echo  ------------------------------------------------
@@ -34,10 +35,15 @@ echo.
 echo  This URL is PERMANENT - it never changes.
 echo  Only re-paste it in Gemini if you regenerate the token.
 echo.
-echo  Next steps in Gemini:
+echo  Gemini cloud requires a publicly reachable endpoint.
+echo  For public endpoints, next steps in Gemini:
 echo     1. Open https://gemini.google.com
 echo     2. Settings ... Connected Apps ... Custom apps ... Add a custom app
 echo     3. Paste the URL above, then click Next
+goto :done
+
+:failed
+echo  [!] Start failed. See the error above.
 goto :done
 
 :nourl

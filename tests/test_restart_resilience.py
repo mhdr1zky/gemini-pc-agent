@@ -241,6 +241,10 @@ def test_r4_scripts_invariants() -> None:
 
     ps1_text = (ROOT / "start.ps1").read_text(encoding="utf-8")
     check(
+        "R4: Windows startup defaults to private Serve before applying config overrides",
+        ps1_text.index('$Expose = "private"') < ps1_text.index('$Expose = [string]$cfgJson.tunnel.expose'),
+    )
+    check(
         "R4: start.ps1 defines Stop-ProcessesGracefully and never calls tailscale reset",
         "function Stop-ProcessesGracefully" in ps1_text and "funnel reset" not in ps1_text and "serve reset" not in ps1_text,
     )

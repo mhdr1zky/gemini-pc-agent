@@ -547,9 +547,16 @@ def restrict_file_permissions(path: Path) -> bool:
     if not target.exists():
         return False
     if IS_WINDOWS:
-        user = os.environ.get("USERNAME", "").strip()
-        if not user:
+        # A bare username can resolve to the machine when both names match.
+        # Use the current process user's SID, independent of the console encoding.
+        identity = subprocess.run(
+            ["whoami.exe", "/user", "/fo", "csv", "/nh"],
+            capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW,
+        )
+        sid = re.search(rb'"(S-1-[0-9-]+)"\s*$', identity.stdout)
+        if identity.returncode or not sid:
             return False
+        user = "*" + sid.group(1).decode("ascii")
         proc = subprocess.run(
             ["icacls", str(target), "/inheritance:r", "/grant:r", f"{user}:(F)"],
             capture_output=True,

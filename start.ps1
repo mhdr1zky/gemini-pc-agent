@@ -12,12 +12,12 @@
 #     powershell -ExecutionPolicy Bypass -File start.ps1 -Port 8790
 #
 #  Modes:
-#     tailscale  (default) - permanent URL via Tailscale Funnel
+#     tailscale  (default) - Tailscale Serve (private) or Funnel (public opt-in)
 #                          https://<host>.<tailnet>.ts.net  (never changes)
 #     cloudflare           - temporary URL via Cloudflare Quick Tunnel
 #                          https://<random>.trycloudflare.com  (changes each run)
 #
-#  The public URL is written to public-url.txt and copied to the clipboard.
+#  The MCP URL is written to public-url.txt and copied to the clipboard.
 # =============================================================================
 
 param(
@@ -78,7 +78,8 @@ $ConfigFile = Join-Path $Root "config.json"
 # Load config.json as single source of truth; explicit CLI params override it.
 $AdminEnabled = $true
 $AdminPort = 8768
-$Expose = "public"
+# Match config.py when config.json or tunnel.expose is missing.
+$Expose = "private"
 $ForceOverwrite = $false
 $AuthMode = "oauth"
 if (Test-Path $ConfigFile) {
@@ -610,7 +611,11 @@ Write-Output "Watchdog: running  PID=$watchdogPid"
 Write-Output "MCP_Server: running  PID=$serverPid  port=$Port"
 if ($AdminEnabled) { Write-Output "Admin_UI: running  PID=$adminPid  http://127.0.0.1:$AdminPort (localhost only)" }
 if ($Mode -eq "cloudflare") { Write-Output "Tunnel: running  PID=$tunnelPid" }
-Write-Output "PublicURL: $publicUrl"
+if ($Mode -eq "tailscale" -and $Expose -eq "private") {
+    Write-Output "PrivateURL: $publicUrl (tailnet only)"
+} else {
+    Write-Output "PublicURL: $publicUrl"
+}
 Write-Output "MCP_Endpoint: $mcpUrl"
 Write-Output "Health: $publicUrl/health"
 Write-Output "Auth: $(if ($AuthMode -eq 'oauth') { 'OAuth 2.1 (PKCE + login)' } elseif ($env:GEMINI_AGENT_TOKEN) { 'token required' } else { 'NONE (open endpoint)' })"
